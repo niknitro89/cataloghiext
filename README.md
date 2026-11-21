@@ -94,6 +94,38 @@ sudo sh -c 'umask 077; APP_SOURCE_DIR="$PWD/app" DOCKER_CONFIG="$PWD/.docker" do
 
 Il file generato contiene la password e le eventuali chiavi: è escluso da Git e va conservato localmente. Importalo come app personalizzata in ZimaOS per una nuova installazione.
 
+#### ZimaOS: container in riavvio per permessi su `/data`
+
+La dashboard può trasformare il volume dati dichiarato nel Compose in un **bind mount** sotto `/var/lib/casaos/apps/...`. La directory viene talvolta creata come `root`, mentre EXT Catalog gira come `1000:1000`. In questo caso il container entra in riavvio continuo e i log mostrano:
+
+```text
+sqlite3.OperationalError: unable to open database file
+```
+
+Controlla prima il tipo e il percorso del mount:
+
+```sh
+sudo docker inspect ext-catalog --format '{{json .Mounts}}'
+```
+
+Se il mount destinato a `/data` ha `"Type":"bind"`, usa il suo valore `Source` nei comandi seguenti. Per esempio, con il percorso predefinito della dashboard:
+
+```sh
+sudo docker stop ext-catalog
+sudo chown -R 1000:1000 /var/lib/casaos/apps/ext-catalog/ext-catalog-data
+sudo chmod 700 /var/lib/casaos/apps/ext-catalog/ext-catalog-data
+sudo docker start ext-catalog
+```
+
+Verifica infine che lo stato sia `healthy` e che l'endpoint risponda:
+
+```sh
+sudo docker ps -a --filter name=ext-catalog
+curl http://127.0.0.1:7010/health
+```
+
+Il cambio di proprietario non elimina il database. Non usare il percorso di esempio se `docker inspect` mostra un `Source` diverso.
+
 **Se EXT Catalog è già presente nella dashboard**, modifica il Compose dell’app esistente: conserva password, volume dati, reti, porta e metadati personalizzati, adottando i campi del modello nativo. Non importare una seconda app con lo stesso nome/container. Per un’installazione CLI già attiva, occorre pianificare il passaggio alla gestione nativa prima di importare, evitando conflitti di container e porta. Conserva un backup del Compose e del volume dati.
 
 Per cambiare password: **Gestisci → variabili ambiente → `ADMIN_PASSWORD` → Salva**, usando almeno 16 caratteri. Attendi il completamento del task, poi accedi all’addon con la nuova password. Un `.env` modificato dopo l’importazione non cambia automaticamente la configurazione salvata nella dashboard.
