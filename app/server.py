@@ -3,6 +3,7 @@ import json
 import os
 import re
 import signal
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -112,7 +113,15 @@ def main():
     password = os.environ.get('ADMIN_PASSWORD', '')
     if len(password) < 16:
         raise SystemExit('Imposta ADMIN_PASSWORD con almeno 16 caratteri nel file .env.')
-    store = Store(Path(os.environ.get('DATA_DIR', '/data')) / 'catalog.sqlite')
+    data_dir = Path(os.environ.get('DATA_DIR', '/data'))
+    try:
+        store = Store(data_dir / 'catalog.sqlite')
+    except sqlite3.OperationalError as exc:
+        raise SystemExit(
+            f'Impossibile aprire il database in {data_dir}. '
+            'Verifica che la directory esista e sia scrivibile dall’utente del container. '
+            'Su ZimaOS, se /data è un bind mount, assegna la directory host a UID/GID 1000:1000.'
+        ) from exc
     service = Service(store)
     server = ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '7000'))), make_handler(service, password))
     service.start()
