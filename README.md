@@ -1,0 +1,147 @@
+# EXT Catalog per Stremio
+
+Addon self-hosted che crea cataloghi di **film e serie TV** dalle release trovate su **ext.to**, con metadati e locandine TMDB e identificazione IMDb.
+
+**Versione 1.1.0** · Python senza dipendenze esterne · Docker Compose · Pannello in italiano
+
+![Pannello con priorità di ordinamento trascinabili](docs/pannello.png)
+
+## Funzionalità
+
+- Cataloghi personalizzabili per film e serie TV.
+- Ricerca torrent con keyword obbligatorie, alternative ed escluse.
+- Risoluzioni selezionabili: 4K/2160p, 1080p e 720p; filtro seeders.
+- Un solo risultato per titolo IMDb, anche quando esistono più release.
+- Dieci criteri di ordinamento trascinabili, con direzione crescente o decrescente.
+- Anteprima dell’ordine prima del salvataggio e comandi accessibili anche da telefono.
+- Aggiornamenti periodici, archivio locale e associazione manuale dei titoli ambigui a TMDB.
+- Ricerca diretta EXT tramite FlareSolverr oppure endpoint Torznab del singolo indexer EXT.
+
+L’addon fornisce **cataloghi**, non stream: per la riproduzione usa gli altri addon installati in Stremio. Non scarica torrent e non risolve magnet.
+
+## Esempio: film 2026 in italiano
+
+| Impostazione | Valore |
+|---|---|
+| Nome | CATALOGO FILM 2026 |
+| Categoria | Film / MOVIES |
+| Ricerca | `2026 ITA` |
+| Tutte queste keyword | `2026, ITA` |
+| Risoluzioni | 2160p e 1080p |
+| Primo criterio | Data pubblicazione release, più recenti prima |
+
+Ogni film compare quando esiste almeno una release compatibile. Con l’ordine predefinito, una nuova release **ITA** 1080p o 2160p lo fa risalire; una release ENG non compatibile non cambia la sua posizione.
+
+Le keyword non distinguono maiuscole, accenti o separatori come punti e underscore, ma rispettano i confini delle parole: `ITA` non corrisponde a `DIGITAL`. La query inviata alla sorgente restringe già i risultati: tienila abbastanza ampia, soprattutto se usi keyword alternative.
+
+## Installazione Docker
+
+Servono Docker con Compose, Python 3.12+ per il setup e una **TMDB API key** oppure un **Read Access Token**.
+
+```sh
+git clone https://github.com/niknitro89/cataloghiext.git
+cd cataloghiext
+python3 setup.py
+mkdir -p -m 700 .docker
+DOCKER_CONFIG="$PWD/.docker" docker compose --profile direct up -d --build
+```
+
+Questa modalità avvia anche FlareSolverr sulla rete Docker interna. Se Docker richiede privilegi amministrativi, anteponi `sudo` e passa la variabile con `sudo env DOCKER_CONFIG="$PWD/.docker" docker compose …`.
+
+1. Apri `http://<IP_DEL_SERVER>:7010`, sostituendo il segnaposto con l’indirizzo del server.
+2. Accedi usando `ADMIN_PASSWORD`, generata nel file `.env` da `setup.py`.
+3. In **Connessioni**, inserisci la chiave TMDB. Per la modalità diretta, il solver è `http://flaresolverr:8191/v1`.
+4. Configura i cataloghi, salva e attendi la prima scansione.
+5. Per Stremio Web imposta un URL HTTPS raggiungibile, ad esempio tramite un reverse proxy o Cloudflared. Usa **Apri in Stremio** oppure **Copia URL manifest**.
+
+La porta esterna predefinita è **7010**, modificabile con `ADDON_PORT` in `.env`. Non viene pubblicata la porta FlareSolverr.
+
+### ZimaOS con FlareSolverr già presente
+
+Se esiste già un container chiamato `extto-flaresolverr`, il setup può rilevarne la rete e riutilizzarlo:
+
+```sh
+sudo python3 setup.py --zima
+sudo mkdir -p -m 700 "$PWD/.docker"
+sudo env DOCKER_CONFIG="$PWD/.docker" docker compose -f compose.yaml -f compose.zima.yaml up -d --build
+```
+
+In alternativa: `sh install-zima.sh`. Il setup non sovrascrive un `.env` esistente. Con un nome diverso del container, configura manualmente `SOLVER_URL` ed `EXT_NETWORK`.
+
+`DOCKER_CONFIG` evita l’errore `mkdir /root/.docker: read-only file system`, possibile su ZimaOS. L’importazione del solo YAML nell’App Store potrebbe non supportare la build locale: il Dockerfile e la cartella `app/` devono essere disponibili sul server.
+
+**Installazione già gestita dalla dashboard ZimaOS:** conserva il suo file Compose, le reti e i volumi. I file di questo repository sono modelli per l’installazione; non sostituiscono automaticamente una configurazione già importata. Il menu «Gestisci» configura i container, mentre gli aggiornamenti delle immagini costruite localmente richiedono una nuova build e la ricreazione del container. Un semplice riavvio non carica una nuova immagine.
+
+### Prowlarr / Torznab
+
+Nel pannello seleziona la modalità Torznab e inserisci l’URL e la API key del **solo indexer EXT**, ad esempio `http://prowlarr:9696/ID/api`. Il server deve poter raggiungere quell’indirizzo.
+
+Date e paginazione devono essere corrette nel feed. Un proxy che sostituisce date non interpretate con l’ora attuale, oppure ignora l’offset, non permette di ricostruire la cronologia. Le pagine ripetute vengono segnalate come copertura incompleta.
+
+## Ordinamento per priorità
+
+Trascina il simbolo **⠿** oppure usa le frecce ↑ ↓. Il primo criterio decide l’ordine; i successivi risolvono i pari merito. **Non è una somma di punteggi.**
+
+| Criterio | Significato |
+|---|---|
+| Data pubblicazione release | Ultima release compatibile trovata per il titolo |
+| Data uscita | Data TMDB; per le serie, prima messa in onda |
+| Valutazione utenti TMDB | Media dei voti degli utenti, da 0 a 10 |
+| Numero di voti | Quantità di valutazioni su TMDB |
+| Numero di recensioni | Recensioni scritte su TMDB nella lingua configurata |
+| Popolarità TMDB | Indicatore di interesse, distinto dal voto medio |
+| Qualità video | Migliore risoluzione tra le release compatibili |
+| Seeders | Massimo rilevato tra le release compatibili |
+| Numero di release | Release compatibili presenti nell’archivio locale |
+| Titolo alfabetico | Titolo del film o della serie |
+
+Esempio: **Qualità → Data release → Voto** mostra prima i titoli 4K, li ordina per release e usa il voto in caso di ulteriore parità. I preset offrono sequenze iniziali modificabili.
+
+La soglia minima di voti rende la valutazione non disponibile per i titoli con pochi voti, senza escluderli. I dati mancanti vanno sempre in fondo per quel criterio, anche in ordine crescente. La valutazione TMDB è già un voto degli utenti; il numero di recensioni scritte non misura quanto siano positive.
+
+**Anteprima ordine** usa le priorità in bozza sui titoli già raccolti. Non salva e non simula nuovi filtri di ricerca. **Salva configurazione** applica l’ordine prima della paginazione Stremio, senza cancellare l’archivio quando cambi soltanto priorità o soglia voti. Stremio può mantenere temporaneamente una propria cache.
+
+Non serve reinstallare l’addon per cambiare l’ordine. Reinstallalo dopo l’aggiunta o rimozione di cataloghi per aggiornare il manifest nel client.
+
+## Dati, aggiornamenti e limiti
+
+- Configurazione, chiavi, cache e storico sono nel volume `ext-catalog_ext-catalog-data`, in SQLite. **Non usare `docker compose down -v`** se vuoi conservarli.
+- `.env` contiene la password amministratore. Le chiavi non compaiono nel manifest. Il link Stremio contiene un token privato di lettura: chi lo possiede può leggere i cataloghi.
+- Le scansioni sono paginate fino alla fine dichiarata o al limite configurabile; non è garantita la raccolta di tutti i torrent del sito. Il pannello segnala pagine ripetute, limiti ed errori.
+- EXT può esporre soltanto il giorno di pubblicazione: a parità di data viene preservato l’ordine della sorgente, senza inventare un orario.
+- Lo storico conserva le release uscite dalla finestra di scansione; esistenza e seeders di quelle release non sono verificati continuamente.
+- Cambiare i filtri invalida e ricostruisce il catalogo. Un errore della sorgente con configurazione invariata conserva l’ultimo risultato valido.
+- Voti, popolarità e dettagli TMDB hanno cache di 24 ore, rinnovata durante le scansioni. Le recensioni sono richieste soltanto se il relativo criterio è attivo.
+- I titoli ambigui possono essere associati manualmente a un ID TMDB. Le locandine provengono da TMDB, mentre gli ID pubblicati per Stremio sono IMDb.
+- La modalità diretta dipende dall’HTML EXT e dalla possibilità di aprirlo tramite FlareSolverr; un challenge Cloudflare può comunque impedire la ricerca.
+- `/health` verifica il processo dell’addon, non la disponibilità di EXT o TMDB. Controlla lo stato delle sorgenti nel pannello.
+
+Per un’installazione Compose autonoma, nella cartella del repository:
+
+```sh
+git pull --ff-only
+DOCKER_CONFIG="$PWD/.docker" docker compose --profile direct up -d --build
+DOCKER_CONFIG="$PWD/.docker" docker compose logs --tail 100 ext-catalog
+```
+
+Se riutilizzi FlareSolverr, usa invece i due file `-f compose.yaml -f compose.zima.yaml`. Per un backup coerente, arresta temporaneamente l’addon, copia il volume dati e riavvialo.
+
+## Sviluppo e test
+
+Runtime Python 3.12+, senza librerie Python esterne. Interfaccia HTML/CSS/JavaScript senza build frontend.
+
+```sh
+python3 -m unittest discover -s tests -v
+node --check app/static/app.js
+```
+
+La suite comprende 20 test per filtri, date, deduplicazione, priorità, dati mancanti, cache, migrazione dell’ordinamento, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
+
+## Riferimenti e attribuzione
+
+- [Protocollo addon Stremio](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/protocol.md)
+- [Specifica Torznab](https://torznab.github.io/spec-1.3-draft/torznab/Specification-v1.3.html)
+- [API TMDB](https://developer.themoviedb.org/docs/getting-started)
+- [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr)
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
