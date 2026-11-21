@@ -1,0 +1,59 @@
+# Configurazione autonoma per Gestisci di ZimaOS: non un override di compose.yaml.
+# Richiede i sorgenti sul server, il volume dati gia inizializzato e FlareSolverr.
+name: ext-catalog
+services:
+  ext-catalog:
+    image: python:3.13-slim
+    container_name: ext-catalog
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /app
+    command: [python, server.py]
+    ports:
+      - "${ADDON_PORT:-7010}:7000"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Imposta una password di almeno 16 caratteri}"
+      TMDB_API_KEY: "${TMDB_API_KEY:-}"
+      SOURCE: "${SOURCE:-ext}"
+      SOLVER_URL: "${SOLVER_URL:-http://extto-flaresolverr:8191/v1}"
+      TORZNAB_URL: "${TORZNAB_URL:-}"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      DATA_DIR: /data
+      PORT: "7000"
+      TZ: Europe/Rome
+    volumes:
+      - type: bind
+        source: "${APP_SOURCE_DIR:?Imposta il percorso assoluto della cartella app sullo Zima}"
+        target: /app
+        read_only: true
+      - ext-catalog-data:/data
+    networks:
+      - default
+      - ext-existing
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+networks:
+  ext-existing:
+    external: true
+    name: "${EXT_NETWORK:?Esegui python3 setup.py --zima oppure imposta la rete di FlareSolverr}"
+volumes:
+  ext-catalog-data:
+    external: true
+    name: "${EXT_DATA_VOLUME:-ext-catalog_ext-catalog-data}"
+x-casaos:
+  title:
+    en_US: EXT Catalog
+    custom: EXT Catalog
+  main: ext-catalog
+  scheme: http
+  port_map: "${ADDON_PORT:-7010}"
+  index: /
+  category: Custom

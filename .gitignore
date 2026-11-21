@@ -11,3 +11,4 @@ __pycache__/
 venv/
 *.log
 *.dpapi
+compose.zima-import.yaml

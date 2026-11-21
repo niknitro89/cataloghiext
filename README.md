@@ -49,7 +49,7 @@ DOCKER_CONFIG="$PWD/.docker" docker compose --profile direct up -d --build
 Questa modalità avvia anche FlareSolverr sulla rete Docker interna. Se Docker richiede privilegi amministrativi, anteponi `sudo` e passa la variabile con `sudo env DOCKER_CONFIG="$PWD/.docker" docker compose …`.
 
 1. Apri `http://<IP_DEL_SERVER>:7010`, sostituendo il segnaposto con l’indirizzo del server.
-2. Accedi usando `ADMIN_PASSWORD`, generata nel file `.env` da `setup.py`.
+2. Accedi usando `ADMIN_PASSWORD`, generata nel file `.env` da `setup.py`. Una password personalizzata deve avere **almeno 16 caratteri**.
 3. In **Connessioni**, inserisci la chiave TMDB. Per la modalità diretta, il solver è `http://flaresolverr:8191/v1`.
 4. Configura i cataloghi, salva e attendi la prima scansione.
 5. Per Stremio Web imposta un URL HTTPS raggiungibile, ad esempio tramite un reverse proxy o Cloudflared. Usa **Apri in Stremio** oppure **Copia URL manifest**.
@@ -68,9 +68,37 @@ sudo env DOCKER_CONFIG="$PWD/.docker" docker compose -f compose.yaml -f compose.
 
 In alternativa: `sh install-zima.sh`. Il setup non sovrascrive un `.env` esistente. Con un nome diverso del container, configura manualmente `SOLVER_URL` ed `EXT_NETWORK`.
 
-`DOCKER_CONFIG` evita l’errore `mkdir /root/.docker: read-only file system`, possibile su ZimaOS. L’importazione del solo YAML nell’App Store potrebbe non supportare la build locale: il Dockerfile e la cartella `app/` devono essere disponibili sul server.
+`DOCKER_CONFIG` evita l’errore `mkdir /root/.docker: read-only file system`, possibile su ZimaOS. Questa installazione costruisce un’immagine locale ed è gestita dalla CLI. Per la gestione dalla dashboard usa la modalità seguente.
 
-**Installazione già gestita dalla dashboard ZimaOS:** conserva il suo file Compose, le reti e i volumi. I file di questo repository sono modelli per l’installazione; non sostituiscono automaticamente una configurazione già importata. Il menu «Gestisci» configura i container, mentre gli aggiornamenti delle immagini costruite localmente richiedono una nuova build e la ricreazione del container. Un semplice riavvio non carica una nuova immagine.
+### ZimaOS: compatibilità con «Gestisci»
+
+Su ZimaOS 1.8.0, il salvataggio da **Gestisci** può tentare il download dell’immagine anche quando è già presente localmente e ha `pull_policy: never`. Con `ext-catalog:1.1.0`, non pubblicata in un registry, il task fallisce con `pull access denied` e la dashboard mostra **«La configurazione modificata non è stata applicata»**. In questo caso l’errore avviene prima di avviare l’addon e non dipende dalla lunghezza della password.
+
+[compose.zima-native.yaml](compose.zima-native.yaml) è una configurazione **autonoma**, compatibile con quel salvataggio: usa l’immagine ufficiale `python:3.13-slim`, monta `app/` in sola lettura ed esegue l’addon come utente `1000:1000`. Mantiene il volume dati separato e riutilizza FlareSolverr. Non richiede una build locale. Puoi fissare il digest dell’immagine Python nel tuo Compose, mantenendo il riferimento al registry ufficiale.
+
+Per preparare il file da importare, esegui `sudo python3 setup.py --zima` se non hai già un `.env`, quindi verifica `ADMIN_PASSWORD`, `SOLVER_URL` ed `EXT_NETWORK`. Il percorso sorgente deve indicare la cartella `app/` realmente presente sullo Zima. Se il volume esistente ha un nome diverso, imposta `EXT_DATA_VOLUME` in `.env`.
+
+**Solo per una nuova installazione senza volume dati**, inizializzalo una volta:
+
+```sh
+sudo mkdir -p -m 700 "$PWD/.docker"
+sudo env DOCKER_CONFIG="$PWD/.docker" docker volume create ext-catalog_ext-catalog-data
+sudo env DOCKER_CONFIG="$PWD/.docker" docker run --rm --network none --user 0:0 --mount type=volume,src=ext-catalog_ext-catalog-data,dst=/data python:3.13-slim python -c "import os; os.chown('/data', 1000, 1000)"
+```
+
+Esporta poi la configurazione con i valori risolti, dalla cartella del repository sullo Zima:
+
+```sh
+sudo sh -c 'umask 077; APP_SOURCE_DIR="$PWD/app" DOCKER_CONFIG="$PWD/.docker" docker compose -f compose.zima-native.yaml config > compose.zima-import.yaml'
+```
+
+Il file generato contiene la password e le eventuali chiavi: è escluso da Git e va conservato localmente. Importalo come app personalizzata in ZimaOS per una nuova installazione.
+
+**Se EXT Catalog è già presente nella dashboard**, modifica il Compose dell’app esistente: conserva password, volume dati, reti, porta e metadati personalizzati, adottando i campi del modello nativo. Non importare una seconda app con lo stesso nome/container. Per un’installazione CLI già attiva, occorre pianificare il passaggio alla gestione nativa prima di importare, evitando conflitti di container e porta. Conserva un backup del Compose e del volume dati.
+
+Per cambiare password: **Gestisci → variabili ambiente → `ADMIN_PASSWORD` → Salva**, usando almeno 16 caratteri. Attendi il completamento del task, poi accedi all’addon con la nuova password. Un `.env` modificato dopo l’importazione non cambia automaticamente la configurazione salvata nella dashboard.
+
+In questa modalità gli aggiornamenti del codice richiedono l’aggiornamento della cartella montata e un riavvio dell’addon. Il comando «Aggiorna» dell’immagine riguarda Python, non scarica il codice da questo repository. Non sostituire il Compose gestito da ZimaOS con quello generico per la build locale.
 
 ### Prowlarr / Torznab
 
