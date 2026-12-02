@@ -7,10 +7,10 @@ import xml.etree.ElementTree as ET
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
-from core import normalized, parse_title, stamp
+from core import EXT_CATEGORIES, ext_category, normalized, parse_title, stamp
 
 
 class ProviderError(Exception):
@@ -79,7 +79,24 @@ class Tree(HTMLParser):
         self.stack[-1].children.append(data)
 
 
-def parse_ext(html, base, kind):
+def row_ext_category(row, base):
+    for link in row.find('a'):
+        url = urlsplit(urljoin(base, link.attrs.get('href', '')))
+        if url.netloc != urlsplit(base).netloc:
+            continue
+        section = url.path.strip('/').split('/')[0]
+        if section in EXT_CATEGORIES and section != 'all':
+            return section
+        if url.path.rstrip('/') == '/browse':
+            category_id = parse_qs(url.query).get('cat', [''])[0]
+            for name, value in EXT_CATEGORIES.items():
+                if value is not None and category_id == str(value):
+                    return name
+    return None
+
+
+def parse_ext(html, base, kind, category=None):
+    category = category or ('movies' if kind == 'movie' else 'tv')
     root = Tree(html).root
     tables = root.find('table', 'search-table')
     if not tables:
@@ -102,10 +119,11 @@ def parse_ext(html, base, kind):
         title = links[0].text().strip()
         url = urljoin(base, links[0].attrs.get('href', ''))
         seedtext = re.sub(r'[^\d]', '', cells[4].text())
-        # The requested category is sent to EXT; verify explicit row categories too.
-        hrefs = [n.attrs.get('href', '') for n in row.find('a')]
-        rowkind = 'series' if any(h.startswith('/tv/') for h in hrefs) else 'movie' if any(h.startswith('/movies/') for h in hrefs) else kind
+        # ALL must not relabel music, software or unidentified rows as films.
+        section = row_ext_category(row, base) or (category if category != 'all' else None)
+        rowkind = {'movies': 'movie', 'tv': 'series', 'anime': kind}.get(section)
         result.append({'id': url, 'title': title, 'type': rowkind, 'published': published,
+                       'extCategory': section,
                        'seeders': int(seedtext or 0), 'url': url,
                        'datePrecision': 'day' if any(re.fullmatch(r'\d{1,2} \w+ \d{4}', v) for v in dates) else 'instant'})
     count_pattern = r'(\d{1,3}(?:[,.\u00a0\u202f ]\d{3})+|\d+)'
@@ -123,8 +141,11 @@ class ExtSource:
         self.session_ready = False
 
     def page(self, catalog, page):
-        query = urlencode({'q': catalog['query'], 'cat': 1 if catalog['type'] == 'movie' else 2,
-                           'sort': 'age', 'order': 'desc', 'page_size': 100, 'page': page + 1})
+        category = ext_category(catalog)
+        params = {'q': catalog['query'], 'sort': 'age', 'order': 'desc', 'page_size': 100, 'page': page + 1}
+        if EXT_CATEGORIES[category] is not None:
+            params['cat'] = EXT_CATEGORIES[category]
+        query = urlencode(params)
         url = self.config['extUrl'] + '/browse/?' + query
         html = None
         if not self.use_solver:
@@ -157,7 +178,7 @@ class ExtSource:
             if data.get('status') != 'ok' or data.get('solution', {}).get('status') != 200:
                 raise ProviderError('FlareSolverr non ha ottenuto la pagina EXT. Controlla i log del connettore; il challenge può non essere risolvibile.')
             html = data.get('solution', {}).get('response', '')
-        items, total, count = parse_ext(html, self.config['extUrl'], catalog['type'])
+        items, total, count = parse_ext(html, self.config['extUrl'], catalog['type'], category)
         return items, total, count, 100
 
 

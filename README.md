@@ -10,6 +10,7 @@ Addon self-hosted che crea cataloghi di **film e serie TV** dalle release trovat
 
 - Cataloghi personalizzabili per film e serie TV.
 - Ricerca torrent con keyword obbligatorie, alternative ed escluse.
+- Sezione di ricerca EXT indipendente per ogni catalogo: **MOVIES**, **TV** o **ALL**.
 - Risoluzioni selezionabili: 4K/2160p, 1080p e 720p; filtro seeders.
 - Un solo risultato per titolo IMDb, anche quando esistono più release.
 - Dieci criteri di ordinamento trascinabili, con direzione crescente o decrescente.
@@ -24,15 +25,36 @@ L’addon fornisce **cataloghi**, non stream: per la riproduzione usa gli altri 
 | Impostazione | Valore |
 |---|---|
 | Nome | CATALOGO FILM 2026 |
-| Categoria | Film / MOVIES |
+| Tipo di catalogo Stremio | Film |
+| Sezione EXT | MOVIES |
 | Ricerca | `2026 ITA` |
-| Tutte queste keyword | `2026, ITA` |
+| Deve contenere tutte queste parole | `2026, ITA` |
 | Risoluzioni | 2160p e 1080p |
 | Primo criterio | Data pubblicazione release, più recenti prima |
 
 Ogni film compare quando esiste almeno una release compatibile. Con l’ordine predefinito, una nuova release **ITA** 1080p o 2160p lo fa risalire; una release ENG non compatibile non cambia la sua posizione.
 
 Le keyword non distinguono maiuscole, accenti o separatori come punti e underscore, ma rispettano i confini delle parole: `ITA` non corrisponde a `DIGITAL`. La query inviata alla sorgente restringe già i risultati: tienila abbastanza ampia, soprattutto se usi keyword alternative.
+
+## Filtri per ogni catalogo
+
+Il pannello **Dove cercare e quali release includere** è aperto in ogni scheda:
+
+- **MOVIES — Film** cerca nella sezione film di EXT.
+- **TV — Serie** cerca nella sezione serie TV di EXT; «serie» e «TV» indicano la stessa sezione.
+- **ALL — Tutte le sezioni** cerca senza limitare la sezione EXT. Restano attivi il tipo di catalogo Stremio, le parole nel nome, le risoluzioni e il numero minimo di seeders. Musica, giochi, app e libri non vengono trasformati in film o serie.
+
+La sezione di ricerca è distinta dal **tipo di catalogo Stremio** (Film o Serie TV). Scegli un tipo compatibile: cercare soltanto in TV per un catalogo Film non produce risultati. Con la sorgente Torznab il selettore EXT è disabilitato: si continua a usare la categoria del tipo Stremio.
+
+I tre campi delle parole verificano il **nome completo della release**, compresi lingua, formato e gruppo:
+
+- **Deve contenere tutte queste parole**: devono essere presenti tutte, ad esempio `ITA, 2026`.
+- **Deve contenere almeno una di queste parole**: basta una delle alternative, ad esempio `WEB-DL, BluRay`.
+- **Non deve contenere queste parole**: esclude la release se ne trova almeno una, ad esempio `CAM, TS`.
+
+Separa parole o frasi con virgole; un campo vuoto non aggiunge vincoli. Ad esempio `Film.2026.iTA.1080p.WEB.DL-MIRCrew` soddisfa `ITA, 2026` e l'alternativa `WEB-DL`. I filtri vengono applicati prima di associare il titolo a TMDB e unire le release dello stesso film o serie.
+
+Dopo una modifica, premi **Salva configurazione** e attendi la scansione oppure premi **Aggiorna adesso**. Cambiare sezione o parole ricostruisce quel catalogo. Le configurazioni precedenti mantengono automaticamente MOVIES per i film e TV per le serie, conservando lo storico. Cambiare soltanto questi filtri non richiede la reinstallazione dell'addon in Stremio.
 
 ## Installazione Docker
 
@@ -132,6 +154,15 @@ Per cambiare password: **Gestisci → variabili ambiente → `ADMIN_PASSWORD` �
 
 In questa modalità gli aggiornamenti del codice richiedono l’aggiornamento della cartella montata e un riavvio dell’addon. Il comando «Aggiorna» dell’immagine riguarda Python, non scarica il codice da questo repository. Non sostituire il Compose gestito da ZimaOS con quello generico per la build locale.
 
+Dopo aver integrato le modifiche in `main`, dalla cartella del repository effettivamente montata sullo Zima:
+
+```sh
+git pull --ff-only
+sudo docker restart ext-catalog
+```
+
+Ricarica il pannello nel browser. Questa procedura vale per l'installazione nativa con `app/` montata; l'installazione con immagine locale richiede invece `up -d --build` con gli stessi file Compose usati all'installazione.
+
 ### Prowlarr / Torznab
 
 Nel pannello seleziona la modalità Torznab e inserisci l’URL e la API key del **solo indexer EXT**, ad esempio `http://prowlarr:9696/ID/api`. Il server deve poter raggiungere quell’indirizzo.
@@ -195,7 +226,7 @@ python3 -m unittest discover -s tests -v
 node --check app/static/app.js
 ```
 
-La suite comprende 20 test per filtri, date, deduplicazione, priorità, dati mancanti, cache, migrazione dell’ordinamento, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
+La suite comprende test per filtri, selezione delle sezioni EXT, richieste dirette e tramite solver, date, deduplicazione, priorità, dati mancanti, cache, migrazione delle configurazioni, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
 
 ## Riferimenti e attribuzione
 

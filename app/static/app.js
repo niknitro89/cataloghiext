@@ -18,14 +18,28 @@ function readForm() {
   for (const key of connectionKeys) config[key] = ['refreshMinutes','maxPages'].includes(key) ? Number($(key).value) : $(key).value.trim();
   document.querySelectorAll('.catalog-card').forEach(card => {
     const cat = config.catalogs.find(c => c.id === card.dataset.id);
-    for (const name of ['name','type','query']) cat[name] = card.querySelector(`[data-field="${name}"]`).value.trim();
+    for (const name of ['name','type','query','extCategory']) cat[name] = card.querySelector(`[data-field="${name}"]`).value.trim();
     for (const name of ['allKeywords','anyKeywords','excludeKeywords']) cat[name] = split(card.querySelector(`[data-field="${name}"]`).value);
     cat.minVotes = Number(card.querySelector('[data-field="minVotes"]').value);
     cat.minSeeders = Number(card.querySelector('[data-field="minSeeders"]').value);
     cat.resolutions = [...card.querySelectorAll('[data-resolution]:checked')].map(el => el.dataset.resolution);
   });
 }
-function connectionVisibility() { $('torznab-fields').hidden = $('source').value !== 'torznab'; $('ext-fields').hidden = $('source').value !== 'ext'; }
+function connectionVisibility() {
+  $('torznab-fields').hidden = $('source').value !== 'torznab';
+  $('ext-fields').hidden = $('source').value !== 'ext';
+  document.querySelectorAll('.catalog-card').forEach(updateSectionHelp);
+}
+function updateSectionHelp(card) {
+  const select = card.querySelector('[data-field="extCategory"]');
+  const kind = card.querySelector('[data-field="type"]').value;
+  select.disabled = $('source').value !== 'ext';
+  let help = 'Scegli dove cercare su EXT. TV corrisponde alle serie.';
+  if (select.disabled) help = 'Disponibile con la sorgente EXT diretta. Torznab usa la categoria Film o Serie TV del catalogo.';
+  else if (select.value === 'all') help = 'Cerca in tutte le sezioni EXT; il catalogo include solo film o serie compatibili con il tipo Stremio e gli altri filtri.';
+  else if ((select.value === 'movies') !== (kind === 'movie')) help = 'La sezione scelta non corrisponde al tipo Stremio: i risultati saranno esclusi. Scegli un tipo compatibile oppure ALL.';
+  card.querySelector('.section-help').textContent = help;
+}
 function renderConnections() {
   for (const key of connectionKeys) $(key).value = config[key];
   $('tmdb-key-status').textContent = config.tmdbKeyConfigured ? 'Chiave salvata. Lascia vuoto per conservarla.' : 'Non ancora configurata.';
@@ -75,11 +89,13 @@ function renderOrdering(card, cat, focusField) {
 function renderCatalogs() {
   $('catalog-count').textContent = config.catalogs.length;
   $('catalog-list').innerHTML = config.catalogs.map((c, i) => `<article class="catalog-card" data-id="${esc(c.id)}"><div class="card-head"><div class="catalog-icon">${c.type === 'movie' ? '▤' : '▣'}</div><div><small>CATALOGO ${String(i+1).padStart(2,'0')} / ${c.type === 'movie' ? 'FILM' : 'SERIE TV'}</small><h3>${esc(c.name)}</h3></div><div class="card-actions"><button data-preview="${esc(c.id)}">Anteprima ordine ↗</button><button data-remove="${esc(c.id)}" class="danger">Elimina</button></div></div>
-  <div class="form-grid"><label>Nome in Stremio<input data-field="name" value="${esc(c.name)}" maxlength="100"></label><label>Categoria<select data-field="type"><option value="movie" ${c.type==='movie'?'selected':''}>Film / MOVIES</option><option value="series" ${c.type==='series'?'selected':''}>Serie TV / TV</option></select></label></div>
-  <details class="filters"><summary><span>01 / Quali titoli includere</span><small>${esc(c.allKeywords.join(' + ') || 'Tutte le keyword')} · ${esc(c.resolutions.join(' / '))}</small></summary><div class="filters-body"><label>Ricerca inviata alla sorgente<input data-field="query" value="${esc(c.query)}" maxlength="200"><small>Ricerca ampia: i filtri seguenti vengono verificati su ogni risultato.</small></label><div class="form-grid three"><label>Tutte queste keyword<input data-field="allKeywords" value="${esc(c.allKeywords.join(', '))}" placeholder="2026, ITA"><small>Separate da virgole; devono esserci tutte.</small></label><label>Almeno una di queste<input data-field="anyKeywords" value="${esc(c.anyKeywords.join(', '))}" placeholder="WEB-DL, BluRay"><small>Vuoto = nessun requisito aggiuntivo.</small></label><label>Escludi queste keyword<input data-field="excludeKeywords" value="${esc(c.excludeKeywords.join(', '))}" placeholder="CAM, TS"></label></div><div class="form-grid"><div><label>Risoluzioni ammesse</label><div class="quality">${['2160p','1080p','720p'].map(q=>`<label><input type="checkbox" data-resolution="${q}" ${c.resolutions.includes(q)?'checked':''}>${q==='2160p'?'4K / 2160p':q}</label>`).join('')}</div></div><label>Seeders minimi<input data-field="minSeeders" type="number" min="0" max="100000" value="${c.minSeeders}"><small>0 include anche le release senza seeders segnalati.</small></label></div></div></details>
+  <div class="form-grid"><label>Nome in Stremio<input data-field="name" value="${esc(c.name)}" maxlength="100"></label><label>Tipo di catalogo Stremio<select data-field="type"><option value="movie" ${c.type==='movie'?'selected':''}>Film</option><option value="series" ${c.type==='series'?'selected':''}>Serie TV</option></select></label></div>
+  <details class="filters" open><summary><span>01 / Dove cercare e quali release includere</span><small>Sezione EXT · Parole nel nome · Qualità</small></summary><div class="filters-body"><label>Sezione in cui cercare su EXT<select data-field="extCategory">${[['movies','MOVIES — Film'],['tv','TV — Serie'],['all','ALL — Tutte le sezioni']].map(([value,label])=>`<option value="${value}" ${(c.extCategory || (c.type==='movie'?'movies':'tv'))===value?'selected':''}>${label}</option>`).join('')}</select><small class="section-help"></small></label><label>Ricerca inviata alla sorgente<input data-field="query" value="${esc(c.query)}" maxlength="200"><small>Ricerca ampia: i filtri seguenti vengono verificati su ogni risultato.</small></label><p class="release-filter-help">Filtra il nome completo della release, inclusi lingua, formato e gruppo. Separa parole o frasi con virgole. Maiuscole e separatori come punti o trattini non cambiano il risultato: ITA non corrisponde a DIGITAL.</p><div class="form-grid three"><label>Deve contenere tutte queste parole<input data-field="allKeywords" value="${esc(c.allKeywords.join(', '))}" placeholder="2026, ITA"><small>Separate da virgole; devono esserci tutte.</small></label><label>Deve contenere almeno una di queste parole<input data-field="anyKeywords" value="${esc(c.anyKeywords.join(', '))}" placeholder="WEB-DL, BluRay"><small>Vuoto = nessun requisito aggiuntivo.</small></label><label>Non deve contenere queste parole<input data-field="excludeKeywords" value="${esc(c.excludeKeywords.join(', '))}" placeholder="CAM, TS"><small>Basta una corrispondenza per escludere la release.</small></label></div><div class="form-grid"><div><label>Risoluzioni ammesse</label><div class="quality">${['2160p','1080p','720p'].map(q=>`<label><input type="checkbox" data-resolution="${q}" ${c.resolutions.includes(q)?'checked':''}>${q==='2160p'?'4K / 2160p':q}</label>`).join('')}</div></div><label>Seeders minimi<input data-field="minSeeders" type="number" min="0" max="100000" value="${c.minSeeders}"><small>0 include anche le release senza seeders segnalati.</small></label></div></div></details>
   <section class="ordering"><div class="order-heading"><div><span class="eyebrow">02 / COME MOSTRARLI</span><h3>Ordina per</h3></div><span class="priority-badge">In alto = più importante</span></div><p class="order-help">Trascina i criteri dal simbolo ⠿. Il primo decide l’ordine; gli altri risolvono i pari merito. Puoi usare anche le frecce ↑ ↓.</p><div class="presets"><span>Parti da:</span><button data-preset="latest">Nuove release</button><button data-preset="cinema">Uscite recenti</button><button data-preset="rated">Voti più alti</button><button data-preset="quality">Prima il 4K</button></div><div class="order-editor"></div><div class="order-live sr-only" role="status"></div><details class="rating-options"><summary>Opzioni voti e dati mancanti</summary><label>Numero minimo di voti per usare la valutazione<input data-field="minVotes" type="number" min="0" max="1000000" value="${c.minVotes||0}"><small>Ad esempio 50, per limitare l’effetto dei titoli con pochi voti. I film sotto soglia restano nel catalogo, con valutazione non disponibile.</small></label><p>I dati mancanti vanno in fondo, anche con ordine crescente. Voti e popolarità si aggiornano ogni 24 ore durante le scansioni; le recensioni vengono caricate se attivi il criterio.</p></details></section><div class="catalog-status" data-status="${esc(c.id)}">In attesa del primo aggiornamento.</div></article>`).join('') || '<div class="empty">Crea il tuo primo catalogo.</div>';
   document.querySelectorAll('.catalog-card').forEach(card=>{
     const cat=config.catalogs.find(c=>c.id===card.dataset.id); renderOrdering(card,cat);
+    updateSectionHelp(card);
+    for (const field of ['extCategory','type']) card.querySelector(`[data-field="${field}"]`).onchange=()=>updateSectionHelp(card);
     card.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{cat.sortBy=presets[b.dataset.preset].map(field=>({field,direction:'desc'}));dirty();renderOrdering(card,cat);});
     card.querySelector('[data-field="name"]').oninput=e=>{card.querySelector('.card-head h3').textContent=e.target.value;};
   });
@@ -104,7 +120,7 @@ async function poll() {
 }
 async function save() {
   readForm(); $('save').disabled = true;
-  try { await api('config', config); config = await api('config'); renderConnections(); renderCatalogs(); updateInstall(); $('save').textContent = 'Salva configurazione ↗'; notice('Configurazione salvata. Il nuovo ordine è attivo; i metadati mancanti arriveranno con l’aggiornamento.'); await poll(); }
+  try { await api('config', config); config = await api('config'); renderConnections(); renderCatalogs(); updateInstall(); $('save').textContent = 'Salva configurazione ↗'; notice('Configurazione salvata. I filtri saranno applicati con la nuova scansione; il nuovo ordine è già attivo.'); await poll(); }
   finally { $('save').disabled = false; }
 }
 function metric(item, field, minVotes) {
@@ -156,7 +172,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
 $('source').onchange = connectionVisibility;
 $('save').onclick = guard(save);
 $('refresh').onclick = guard(async () => { await api('refresh', {}); notice('Aggiornamento richiesto sulla configurazione salvata.'); await poll(); });
-$('add-catalog').onclick = () => { readForm(); const bytes = crypto.getRandomValues(new Uint32Array(2)); config.catalogs.push({id:'catalogo-' + [...bytes].map(n=>n.toString(16)).join(''), name:'Nuovo catalogo',type:'movie',query:'ITA',allKeywords:['ITA'],anyKeywords:[],excludeKeywords:[],resolutions:['2160p','1080p'],minSeeders:0,minVotes:0,sortBy:[{field:'published',direction:'desc'}]}); renderCatalogs(); dirty(); $('catalog-list').lastElementChild.scrollIntoView({behavior:'smooth',block:'center'}); };
+$('add-catalog').onclick = () => { readForm(); const bytes = crypto.getRandomValues(new Uint32Array(2)); config.catalogs.push({id:'catalogo-' + [...bytes].map(n=>n.toString(16)).join(''), name:'Nuovo catalogo',type:'movie',extCategory:'movies',query:'ITA',allKeywords:['ITA'],anyKeywords:[],excludeKeywords:[],resolutions:['2160p','1080p'],minSeeders:0,minVotes:0,sortBy:[{field:'published',direction:'desc'}]}); renderCatalogs(); dirty(); $('catalog-list').lastElementChild.scrollIntoView({behavior:'smooth',block:'center'}); };
 $('close-preview').onclick = () => $('preview').close();
 $('copy-url').onclick = guard(async () => { const text = manifestUrl(); if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); notice('URL manifest copiato.'); } else { notice('URL manifest: ' + text); } });
 
