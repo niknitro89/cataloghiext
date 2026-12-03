@@ -4,7 +4,7 @@ Addon self-hosted che crea cataloghi di **film e serie TV** dalle release trovat
 
 **Versione 1.1.0** · Python senza dipendenze esterne · Docker Compose · Pannello in italiano
 
-![Pannello con priorità di ordinamento trascinabili](docs/pannello.png)
+Pannello scuro con un catalogo alla volta, filtri sempre visibili e sezioni separate per connessioni, associazioni e installazione.
 
 ## Funzionalità
 
@@ -38,7 +38,7 @@ Le keyword non distinguono maiuscole, accenti o separatori come punti e undersco
 
 ## Filtri per ogni catalogo
 
-Il pannello **Dove cercare e quali release includere** è aperto in ogni scheda:
+In **Cataloghi**, scegli un catalogo dall’elenco a sinistra (dal selettore su telefono). Le sezioni **Dove cercare** e **Parole nel nome della release** sono sempre visibili:
 
 - **MOVIES — Film** cerca nella sezione film di EXT.
 - **TV — Serie** cerca nella sezione serie TV di EXT; «serie» e «TV» indicano la stessa sezione.
@@ -54,7 +54,18 @@ I tre campi delle parole verificano il **nome completo della release**, compresi
 
 Separa parole o frasi con virgole; un campo vuoto non aggiunge vincoli. Ad esempio `Film.2026.iTA.1080p.WEB.DL-MIRCrew` soddisfa `ITA, 2026` e l'alternativa `WEB-DL`. I filtri vengono applicati prima di associare il titolo a TMDB e unire le release dello stesso film o serie.
 
-Dopo una modifica, premi **Salva configurazione** e attendi la scansione oppure premi **Aggiorna adesso**. Cambiare sezione o parole ricostruisce quel catalogo. Le configurazioni precedenti mantengono automaticamente MOVIES per i film e TV per le serie, conservando lo storico. Cambiare soltanto questi filtri non richiede la reinstallazione dell'addon in Stremio.
+Dopo una modifica, premi **Salva modifiche** e attendi la scansione oppure premi **Aggiorna adesso**. Cambiare sezione o parole ricostruisce quel catalogo. Le configurazioni precedenti mantengono automaticamente MOVIES per i film e TV per le serie, conservando lo storico. Cambiare soltanto questi filtri non richiede la reinstallazione dell'addon in Stremio.
+
+## Pannello e manifest HTTPS
+
+- **Cataloghi**: modifica un catalogo alla volta; ordinamento e altre opzioni si aprono quando servono. Le modifiche restano in bozza passando da un catalogo all’altro.
+- **Connessioni**: sorgente EXT/Torznab, TMDB, frequenza e URL pubblico.
+- **Associazioni**: aggiungi o rimuovi collegamenti TMDB nella bozza, poi premi **Salva modifiche**.
+- **Stremio**: copia il manifest oppure aprilo nell’app. Il link riflette l’ultima configurazione salvata.
+
+Con un tunnel Cloudflare, inserisci l’indirizzo completo, per esempio `https://catalogo.tuodominio.it`, in **Connessioni → URL pubblico dell’addon**, quindi salva. Il manifest usa quel dominio HTTPS anche se amministri il pannello dall’IP locale dello Zima. Se il campo è vuoto usa l’origine della pagina aperta nel browser. Il tunnel deve inoltrare le richieste all’addon; qui non viene configurato automaticamente.
+
+**Copia URL manifest** usa la Clipboard API nei contesti sicuri e una selezione temporanea per HTTP in LAN. Conferma la copia soltanto quando il browser la accetta. Se entrambe le modalità sono bloccate, seleziona il link visibile e propone la copia manuale con Ctrl+C/⌘C. Verificata anche la corrispondenza esatta negli appunti di Windows con Edge, su localhost sicuro e su IP LAN HTTP. Il tunnel effettivo va verificato dopo il deploy.
 
 ## Installazione Docker
 
@@ -190,7 +201,7 @@ Esempio: **Qualità → Data release → Voto** mostra prima i titoli 4K, li ord
 
 La soglia minima di voti rende la valutazione non disponibile per i titoli con pochi voti, senza escluderli. I dati mancanti vanno sempre in fondo per quel criterio, anche in ordine crescente. La valutazione TMDB è già un voto degli utenti; il numero di recensioni scritte non misura quanto siano positive.
 
-**Anteprima ordine** usa le priorità in bozza sui titoli già raccolti. Non salva e non simula nuovi filtri di ricerca. **Salva configurazione** applica l’ordine prima della paginazione Stremio, senza cancellare l’archivio quando cambi soltanto priorità o soglia voti. Stremio può mantenere temporaneamente una propria cache.
+**Anteprima ordine** usa le priorità in bozza sui titoli già raccolti. Non salva e non simula nuovi filtri di ricerca. **Salva modifiche** applica l’ordine prima della paginazione Stremio, senza cancellare l’archivio quando cambi soltanto priorità o soglia voti. Stremio può mantenere temporaneamente una propria cache.
 
 Non serve reinstallare l’addon per cambiare l’ordine. Reinstallalo dopo l’aggiunta o rimozione di cataloghi per aggiornare il manifest nel client.
 
@@ -224,9 +235,13 @@ Runtime Python 3.12+, senza librerie Python esterne. Interfaccia HTML/CSS/JavaSc
 ```sh
 python3 -m unittest discover -s tests -v
 node --check app/static/app.js
+node --check app/static/clipboard.js
+node --test tests/test_clipboard.cjs
 ```
 
 La suite comprende test per filtri, selezione delle sezioni EXT, richieste dirette e tramite solver, date, deduplicazione, priorità, dati mancanti, cache, migrazione delle configurazioni, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
+
+Il redesign segue [AntiSlopUI](https://github.com/Vanszs/AntiSlopUI). Vedi [audit e verifiche UI](docs/ui-audit.md). Il font Bricolage Grotesque è servito localmente, con [licenza OFL](app/static/FONT-LICENSE.txt).
 
 ## Riferimenti e attribuzione
 
