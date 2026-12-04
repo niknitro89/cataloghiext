@@ -12,6 +12,15 @@ from urllib.parse import urlsplit
 from ranking import DEFAULT_SORT, validate_sort
 
 
+EXT_CATEGORIES = {'all': None, 'movies': 1, 'tv': 2, 'music': 3, 'games': 4,
+                  'apps': 5, 'books': 6, 'anime': 7, 'other': 8}
+
+
+def ext_category(catalog):
+    # Configurations saved before section selection keep their original search.
+    return catalog.get('extCategory', 'movies' if catalog['type'] == 'movie' else 'tv')
+
+
 def normalized(text):
     text = unicodedata.normalize('NFKD', str(text)).casefold()
     return ' '.join(re.findall(r'[^\W_]+', ''.join(c for c in text if not unicodedata.combining(c))))
@@ -34,6 +43,8 @@ def resolution(title):
 def qualifies(release, catalog):
     title = release['title']
     return (release.get('type') == catalog['type']
+            and ('extCategory' not in release or ext_category(catalog) == 'all'
+                 or release['extCategory'] == ext_category(catalog))
             and resolution(title) in catalog['resolutions']
             and all(contains(title, k) for k in catalog['allKeywords'])
             and (not catalog['anyKeywords'] or any(contains(title, k) for k in catalog['anyKeywords']))
@@ -122,6 +133,9 @@ def validate_config(data, old):
         ids.add(cat['id'])
         if cat.get('type') not in ('movie', 'series') or not isinstance(cat.get('name'), str) or not 1 <= len(cat['name'].strip()) <= 100:
             raise ValueError('Nome o tipo catalogo non valido.')
+        cat.setdefault('extCategory', ext_category(cat))
+        if not isinstance(cat['extCategory'], str) or cat['extCategory'] not in ('all', 'movies', 'tv'):
+            raise ValueError('Sezione EXT non valida: scegli ALL, MOVIES o TV.')
         if not isinstance(cat.get('query'), str) or len(cat['query']) > 200:
             raise ValueError('Ricerca troppo lunga.')
         for key in ('allKeywords', 'anyKeywords', 'excludeKeywords'):
@@ -148,6 +162,8 @@ def fingerprint(config, catalog):
     source = {key: config[key] for key in ('source', 'extUrl', 'torznabUrl', 'language', 'overrides')}
     # Keep compatibility with v1 snapshots and do not discard data on a sort change.
     filters = {key: value for key, value in catalog.items() if key not in ('sortBy', 'minVotes')}
+    if config['source'] != 'ext' or ext_category(catalog) == ('movies' if catalog['type'] == 'movie' else 'tv'):
+        filters.pop('extCategory', None)
     return hashlib.sha256(json.dumps([source, filters], sort_keys=True).encode()).hexdigest()
 
 

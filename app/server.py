@@ -27,7 +27,7 @@ def make_handler(service, password):
         def send(self, data, status=200, mime='application/json', public=False):
             body = json.dumps(data, ensure_ascii=False).encode() if mime == 'application/json' else data
             self.send_response(status)
-            self.send_header('Content-Type', mime + '; charset=utf-8')
+            self.send_header('Content-Type', mime if mime.startswith('font/') else mime + '; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
@@ -52,7 +52,8 @@ def make_handler(service, password):
                 return self.send({'ok': True})
             if path in ('/', '/configure') or re.fullmatch(r'/addon/[^/]+/configure', path):
                 return self.send((STATIC / 'index.html').read_bytes(), mime='text/html')
-            assets = {'/app.js': 'application/javascript', '/style.css': 'text/css'}
+            assets = {'/icon.svg': 'image/svg+xml', '/app.js': 'application/javascript', '/clipboard.js': 'application/javascript',
+                      '/style.css': 'text/css', '/display.woff2': 'font/woff2'}
             if path in assets:
                 return self.send((STATIC / path[1:]).read_bytes(), mime=assets[path])
             if path.startswith('/api/'):

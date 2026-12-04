@@ -4,12 +4,13 @@ Addon self-hosted che crea cataloghi di **film e serie TV** dalle release trovat
 
 **Versione 1.1.0** · Python senza dipendenze esterne · Docker Compose · Pannello in italiano
 
-![Pannello con priorità di ordinamento trascinabili](docs/pannello.png)
+Pannello scuro con un catalogo alla volta, filtri sempre visibili e sezioni separate per connessioni, associazioni e installazione.
 
 ## Funzionalità
 
 - Cataloghi personalizzabili per film e serie TV.
 - Ricerca torrent con keyword obbligatorie, alternative ed escluse.
+- Sezione di ricerca EXT indipendente per ogni catalogo: **MOVIES**, **TV** o **ALL**.
 - Risoluzioni selezionabili: 4K/2160p, 1080p e 720p; filtro seeders.
 - Un solo risultato per titolo IMDb, anche quando esistono più release.
 - Dieci criteri di ordinamento trascinabili, con direzione crescente o decrescente.
@@ -24,15 +25,47 @@ L’addon fornisce **cataloghi**, non stream: per la riproduzione usa gli altri 
 | Impostazione | Valore |
 |---|---|
 | Nome | CATALOGO FILM 2026 |
-| Categoria | Film / MOVIES |
+| Tipo di catalogo Stremio | Film |
+| Sezione EXT | MOVIES |
 | Ricerca | `2026 ITA` |
-| Tutte queste keyword | `2026, ITA` |
+| Deve contenere tutte queste parole | `2026, ITA` |
 | Risoluzioni | 2160p e 1080p |
 | Primo criterio | Data pubblicazione release, più recenti prima |
 
 Ogni film compare quando esiste almeno una release compatibile. Con l’ordine predefinito, una nuova release **ITA** 1080p o 2160p lo fa risalire; una release ENG non compatibile non cambia la sua posizione.
 
 Le keyword non distinguono maiuscole, accenti o separatori come punti e underscore, ma rispettano i confini delle parole: `ITA` non corrisponde a `DIGITAL`. La query inviata alla sorgente restringe già i risultati: tienila abbastanza ampia, soprattutto se usi keyword alternative.
+
+## Filtri per ogni catalogo
+
+In **Cataloghi**, scegli un catalogo dall’elenco a sinistra (dal selettore su telefono). Le sezioni **Dove cercare** e **Parole nel nome della release** sono sempre visibili:
+
+- **MOVIES — Film** cerca nella sezione film di EXT.
+- **TV — Serie** cerca nella sezione serie TV di EXT; «serie» e «TV» indicano la stessa sezione.
+- **ALL — Tutte le sezioni** cerca senza limitare la sezione EXT. Restano attivi il tipo di catalogo Stremio, le parole nel nome, le risoluzioni e il numero minimo di seeders. Musica, giochi, app e libri non vengono trasformati in film o serie.
+
+La sezione di ricerca è distinta dal **tipo di catalogo Stremio** (Film o Serie TV). Scegli un tipo compatibile: cercare soltanto in TV per un catalogo Film non produce risultati. Con la sorgente Torznab il selettore EXT è disabilitato: si continua a usare la categoria del tipo Stremio.
+
+I tre campi delle parole verificano il **nome completo della release**, compresi lingua, formato e gruppo:
+
+- **Deve contenere tutte queste parole**: devono essere presenti tutte, ad esempio `ITA, 2026`.
+- **Deve contenere almeno una di queste parole**: basta una delle alternative, ad esempio `WEB-DL, BluRay`.
+- **Non deve contenere queste parole**: esclude la release se ne trova almeno una, ad esempio `CAM, TS`.
+
+Separa parole o frasi con virgole; un campo vuoto non aggiunge vincoli. Ad esempio `Film.2026.iTA.1080p.WEB.DL-MIRCrew` soddisfa `ITA, 2026` e l'alternativa `WEB-DL`. I filtri vengono applicati prima di associare il titolo a TMDB e unire le release dello stesso film o serie.
+
+Dopo una modifica, premi **Salva modifiche** e attendi la scansione oppure premi **Aggiorna adesso**. Cambiare sezione o parole ricostruisce quel catalogo. Le configurazioni precedenti mantengono automaticamente MOVIES per i film e TV per le serie, conservando lo storico. Cambiare soltanto questi filtri non richiede la reinstallazione dell'addon in Stremio.
+
+## Pannello e manifest HTTPS
+
+- **Cataloghi**: modifica un catalogo alla volta; ordinamento e altre opzioni si aprono quando servono. Le modifiche restano in bozza passando da un catalogo all’altro.
+- **Connessioni**: sorgente EXT/Torznab, TMDB, frequenza e URL pubblico.
+- **Associazioni**: aggiungi o rimuovi collegamenti TMDB nella bozza, poi premi **Salva modifiche**.
+- **Stremio**: copia il manifest oppure aprilo nell’app. Il link riflette l’ultima configurazione salvata.
+
+Con un tunnel Cloudflare, inserisci l’indirizzo completo, per esempio `https://catalogo.tuodominio.it`, in **Connessioni → URL pubblico dell’addon**, quindi salva. Il manifest usa quel dominio HTTPS anche se amministri il pannello dall’IP locale dello Zima. Se il campo è vuoto usa l’origine della pagina aperta nel browser. Il tunnel deve inoltrare le richieste all’addon; qui non viene configurato automaticamente.
+
+**Copia URL manifest** usa la Clipboard API nei contesti sicuri e una selezione temporanea per HTTP in LAN. Conferma la copia soltanto quando il browser la accetta. Se entrambe le modalità sono bloccate, seleziona il link visibile e propone la copia manuale con Ctrl+C/⌘C. Verificata anche la corrispondenza esatta negli appunti di Windows con Edge, su localhost sicuro e su IP LAN HTTP. Il tunnel effettivo va verificato dopo il deploy.
 
 ## Installazione Docker
 
@@ -132,6 +165,15 @@ Per cambiare password: **Gestisci → variabili ambiente → `ADMIN_PASSWORD` �
 
 In questa modalità gli aggiornamenti del codice richiedono l’aggiornamento della cartella montata e un riavvio dell’addon. Il comando «Aggiorna» dell’immagine riguarda Python, non scarica il codice da questo repository. Non sostituire il Compose gestito da ZimaOS con quello generico per la build locale.
 
+Dopo aver integrato le modifiche in `main`, dalla cartella del repository effettivamente montata sullo Zima:
+
+```sh
+git pull --ff-only
+sudo docker restart ext-catalog
+```
+
+Ricarica il pannello nel browser. Questa procedura vale per l'installazione nativa con `app/` montata; l'installazione con immagine locale richiede invece `up -d --build` con gli stessi file Compose usati all'installazione.
+
 ### Prowlarr / Torznab
 
 Nel pannello seleziona la modalità Torznab e inserisci l’URL e la API key del **solo indexer EXT**, ad esempio `http://prowlarr:9696/ID/api`. Il server deve poter raggiungere quell’indirizzo.
@@ -159,7 +201,7 @@ Esempio: **Qualità → Data release → Voto** mostra prima i titoli 4K, li ord
 
 La soglia minima di voti rende la valutazione non disponibile per i titoli con pochi voti, senza escluderli. I dati mancanti vanno sempre in fondo per quel criterio, anche in ordine crescente. La valutazione TMDB è già un voto degli utenti; il numero di recensioni scritte non misura quanto siano positive.
 
-**Anteprima ordine** usa le priorità in bozza sui titoli già raccolti. Non salva e non simula nuovi filtri di ricerca. **Salva configurazione** applica l’ordine prima della paginazione Stremio, senza cancellare l’archivio quando cambi soltanto priorità o soglia voti. Stremio può mantenere temporaneamente una propria cache.
+**Anteprima ordine** usa le priorità in bozza sui titoli già raccolti. Non salva e non simula nuovi filtri di ricerca. **Salva modifiche** applica l’ordine prima della paginazione Stremio, senza cancellare l’archivio quando cambi soltanto priorità o soglia voti. Stremio può mantenere temporaneamente una propria cache.
 
 Non serve reinstallare l’addon per cambiare l’ordine. Reinstallalo dopo l’aggiunta o rimozione di cataloghi per aggiornare il manifest nel client.
 
@@ -186,6 +228,18 @@ DOCKER_CONFIG="$PWD/.docker" docker compose logs --tail 100 ext-catalog
 
 Se riutilizzi FlareSolverr, usa invece i due file `-f compose.yaml -f compose.zima.yaml`. Per un backup coerente, arresta temporaneamente l’addon, copia il volume dati e riavvialo.
 
+## Riavvio e recupero automatico
+
+L'immagine Docker avvia `resilience.py`. Addon e FlareSolverr nel Compose usano `restart: always`: ripartono dopo l'uscita del processo e all'avvio di Docker. Se fermi manualmente un container, rimane fermo fino all'avvio manuale o al successivo riavvio di Docker.
+
+Dopo un aggiornamento fallito, l'addon riprova dopo 60, 120, 240 e poi al massimo 300 secondi; dopo il successo torna all'intervallo scelto nel pannello. A configurazione invariata conserva l'ultimo catalogo valido durante gli errori di rete.
+
+Un controllo interno parte dopo 90 secondi e verifica ogni 30 secondi la risposta HTTP locale e che il thread di aggiornamento sia vivo. Dopo tre controlli consecutivi falliti termina il processo, permettendo a Docker di riavviarlo. La sola assenza di Internet non provoca riavvii continui. Il controllo non rileva ogni possibile blocco di un thread ancora vivo; le richieste alle sorgenti hanno timeout.
+
+Docker deve essere abilitato all'avvio del sistema. Per riaccendere fisicamente il server dopo un blackout, configura anche **Restore on AC Power Loss → Power On** nel BIOS/UEFI, se disponibile. Non è una funzione dell'addon.
+
+Per app gestite dalla dashboard, dati persistenti, rete FlareSolverr e tunnel, consulta [le note ZimaOS](docs/zimaos.md). Le impostazioni di servizi esterni già esistenti non vengono modificate dal Compose di questa repository.
+
 ## Sviluppo e test
 
 Runtime Python 3.12+, senza librerie Python esterne. Interfaccia HTML/CSS/JavaScript senza build frontend.
@@ -193,9 +247,13 @@ Runtime Python 3.12+, senza librerie Python esterne. Interfaccia HTML/CSS/JavaSc
 ```sh
 python3 -m unittest discover -s tests -v
 node --check app/static/app.js
+node --check app/static/clipboard.js
+node --test tests/test_clipboard.cjs
 ```
 
-La suite comprende 20 test per filtri, date, deduplicazione, priorità, dati mancanti, cache, migrazione dell’ordinamento, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
+La suite comprende test per filtri, selezione delle sezioni EXT, richieste dirette e tramite solver, date, deduplicazione, priorità, dati mancanti, cache, migrazione delle configurazioni, autenticazione, manifest e paginazione. Le chiamate EXT/TMDB nei test sono simulate. Il drag and drop, l’anteprima, il salvataggio e il layout mobile sono stati verificati anche nel browser durante lo sviluppo.
+
+Il redesign segue [AntiSlopUI](https://github.com/Vanszs/AntiSlopUI). Vedi [audit e verifiche UI](docs/ui-audit.md). Il font Bricolage Grotesque è servito localmente, con [licenza OFL](app/static/FONT-LICENSE.txt).
 
 ## Riferimenti e attribuzione
 

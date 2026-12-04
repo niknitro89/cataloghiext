@@ -4,7 +4,7 @@ import secrets
 import threading
 import time
 
-from core import DEFAULT, fingerprint, qualifies, resolution, validate_config
+from core import DEFAULT, ext_category, fingerprint, qualifies, resolution, validate_config
 from providers import ExtSource, Metadata, ProviderError, TorznabSource, identity
 from ranking import DEFAULT_SORT, sort_items, missing_sort_data, stremio_meta, validate_sort
 
@@ -30,6 +30,7 @@ class Service:
     def config(self):
         config = {**copy.deepcopy(DEFAULT), **self.store.get('config', {})}
         for cat in config['catalogs']:
+            cat.setdefault('extCategory', ext_category(cat))
             cat.setdefault('sortBy', copy.deepcopy(DEFAULT_SORT))
             cat.setdefault('minVotes', 0)
         return config
