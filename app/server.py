@@ -52,7 +52,7 @@ def make_handler(service, password):
                 return self.send({'ok': True})
             if path in ('/', '/configure') or re.fullmatch(r'/addon/[^/]+/configure', path):
                 return self.send((STATIC / 'index.html').read_bytes(), mime='text/html')
-            assets = {'/app.js': 'application/javascript', '/clipboard.js': 'application/javascript',
+            assets = {'/icon.svg': 'image/svg+xml', '/app.js': 'application/javascript', '/clipboard.js': 'application/javascript',
                       '/style.css': 'text/css', '/display.woff2': 'font/woff2'}
             if path in assets:
                 return self.send((STATIC / path[1:]).read_bytes(), mime=assets[path])

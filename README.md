@@ -228,6 +228,18 @@ DOCKER_CONFIG="$PWD/.docker" docker compose logs --tail 100 ext-catalog
 
 Se riutilizzi FlareSolverr, usa invece i due file `-f compose.yaml -f compose.zima.yaml`. Per un backup coerente, arresta temporaneamente l’addon, copia il volume dati e riavvialo.
 
+## Riavvio e recupero automatico
+
+L'immagine Docker avvia `resilience.py`. Addon e FlareSolverr nel Compose usano `restart: always`: ripartono dopo l'uscita del processo e all'avvio di Docker. Se fermi manualmente un container, rimane fermo fino all'avvio manuale o al successivo riavvio di Docker.
+
+Dopo un aggiornamento fallito, l'addon riprova dopo 60, 120, 240 e poi al massimo 300 secondi; dopo il successo torna all'intervallo scelto nel pannello. A configurazione invariata conserva l'ultimo catalogo valido durante gli errori di rete.
+
+Un controllo interno parte dopo 90 secondi e verifica ogni 30 secondi la risposta HTTP locale e che il thread di aggiornamento sia vivo. Dopo tre controlli consecutivi falliti termina il processo, permettendo a Docker di riavviarlo. La sola assenza di Internet non provoca riavvii continui. Il controllo non rileva ogni possibile blocco di un thread ancora vivo; le richieste alle sorgenti hanno timeout.
+
+Docker deve essere abilitato all'avvio del sistema. Per riaccendere fisicamente il server dopo un blackout, configura anche **Restore on AC Power Loss → Power On** nel BIOS/UEFI, se disponibile. Non è una funzione dell'addon.
+
+Per app gestite dalla dashboard, dati persistenti, rete FlareSolverr e tunnel, consulta [le note ZimaOS](docs/zimaos.md). Le impostazioni di servizi esterni già esistenti non vengono modificate dal Compose di questa repository.
+
 ## Sviluppo e test
 
 Runtime Python 3.12+, senza librerie Python esterne. Interfaccia HTML/CSS/JavaScript senza build frontend.
